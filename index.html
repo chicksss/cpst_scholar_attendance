@@ -29,8 +29,8 @@
   <section class="bg-white border border-emerald-200 rounded-lg p-4">
     <h2 class="text-xl font-bold">Absence report</h2>
     <div class="no-print flex flex-wrap gap-3 my-3 items-end">
-      <label class="text-sm">From<input id="from" type="date" class="block border rounded px-2 py-1"></label>
-      <label class="text-sm">To<input id="to" type="date" class="block border rounded px-2 py-1"></label>
+      <!-- <label class="text-sm">From<input id="from" type="date" class="block border rounded px-2 py-1"></label>
+      <label class="text-sm">To<input id="to" type="date" class="block border rounded px-2 py-1"></label> -->
       <button id="save" class="bg-emerald-800 text-white rounded px-3 py-1">Save image</button>
       <button id="reset" class="bg-red-600 text-white rounded px-3 py-1">Reset all absences</button>
     </div>
@@ -114,8 +114,8 @@ function render() {
 
   const { dates, totals } = getReport();
   $("range").textContent = `${$("from").value || "Start"} to ${$("to").value || "latest"}`;
-  $("byName").innerHTML = table(["Name", "Days absent", "Dates"],
-    Object.entries(totals).sort((a, b) => b[1].length - a[1].length).map(([n, d]) => [n, d.length, d.join(", ")]));
+  $("byName").innerHTML = table(["Name", ""],
+    Object.entries(totals).sort((a, b) => b[1].length - a[1].length).map(([n, d]) => [n, d.join(", ")]));
   if ($("byDate")) $("byDate").innerHTML = table(["Date", "Count", "Names"],
     dates.map(d => [d, data.absences[d].length, data.absences[d].join(", ")]));
 }
@@ -161,8 +161,8 @@ $("save").onclick = () => {
     return lines;
   };
   const items = rows.map(([name, dates]) => {
-    const a = wrap(name, 290), b = wrap(dates.join(", "), 390);
-    return { a, b, count: dates.length, height: Math.max(a.length, b.length) * 22 + 16 };
+    const a = wrap(name, 290), b = wrap(dates.join(", "), 520);
+    return { a, b, height: Math.max(a.length, b.length) * 22 + 16 };
   });
   const height = 150 + (items.reduce((sum, r) => sum + r.height, 0) || 40);
   canvas.width = 1800;
@@ -174,14 +174,13 @@ $("save").onclick = () => {
   const text = (t, x, y, f = font) => { c.font = f; c.fillStyle = "#0f172a"; c.fillText(t, x, y); };
   text("Absence report", 30, 25, "bold 26px sans-serif");
   text($("range").textContent, 30, 65);
-  ["Name", "Days absent", "Dates"].forEach((h, i) => text(h, [30, 340, 470][i], 105, "bold 16px sans-serif"));
+  text("Name", 30, 105, "bold 16px sans-serif");
   let y = 135;
   items.forEach(r => {
     c.fillStyle = "#cbd5e1";
     c.fillRect(30, y - 4, 840, 1);
     r.a.forEach((line, i) => text(line, 30, y + 6 + i * 22));
-    text(r.count, 340, y + 6);
-    r.b.forEach((line, i) => text(line, 470, y + 6 + i * 22));
+    r.b.forEach((line, i) => text(line, 340, y + 6 + i * 22));
     y += r.height;
   });
   if (!items.length) text("No absences in this date range.", 30, y + 6);
