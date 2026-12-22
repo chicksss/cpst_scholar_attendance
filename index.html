@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Absence tracker</title>
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<style>
+  @media print { .no-print { display: none !important; } body { background: #fff; } }
+</style>
+</head>
+<body class="bg-emerald-50 text-slate-900 min-h-screen">
+<header class="bg-emerald-900 text-white p-5 no-print">
+  <h1 class="max-w-3xl mx-auto text-2xl font-bold">Absence tracker</h1>
+</header>
+
+<main class="max-w-3xl mx-auto p-4 space-y-6">
+  <section class="no-print bg-white border border-emerald-200 rounded-lg p-4">
+    <label class="font-semibold">Date
+      <input id="day" type="date" class="ml-2 border rounded px-2 py-1 font-normal">
+    </label>
+    <p id="count" class="mt-2 text-sm text-slate-600"></p>
+    <ul id="list" class="mt-2 divide-y"></ul>
+    <label for="newNames" class="block mt-4 font-semibold">Add names (one per line)</label>
+    <textarea id="newNames" rows="3" class="w-full border rounded p-2 mt-1"></textarea>
+    <button id="add" class="mt-2 bg-emerald-800 text-white rounded px-4 py-2">Add names</button>
+  </section>
+
+  <section class="bg-white border border-emerald-200 rounded-lg p-4">
+    <h2 class="text-xl font-bold">Absence report</h2>
+    <div class="no-print flex flex-wrap gap-3 my-3 items-end">
+      <label class="text-sm">From<input id="from" type="date" class="block border rounded px-2 py-1"></label>
+      <label class="text-sm">To<input id="to" type="date" class="block border rounded px-2 py-1"></label>
+      <button id="save" class="bg-emerald-800 text-white rounded px-3 py-1">Save image</button>
+      <button id="reset" class="bg-red-600 text-white rounded px-3 py-1">Reset all absences</button>
+    </div>
+    <p id="range" class="text-sm text-slate-600"></p>
+    <h3 class="font-semibold mt-3">Total per person</h3>
+    <div id="byName" class="overflow-x-auto"></div>
+    <!-- <h3 class="font-semibold mt-4">Absences per date</h3>
+    <div id="byDate" class="overflow-x-auto"></div> -->
+  </section>
+</main>
+
+<script>
+// ===== DATA: replace with your own names =====
+const DEFAULT_NAMES = [
+  "Dankris A Bandong",
+  "France miguel joves",
+  "Mico C Saplan",
+  "Kenith Hope Ferrer",
+  "Ismael Santos",
+  "Angelo P Desalit",
+  "Lea Untalan",
+  "Richel B. Castillo",
+  "Ashlee Adnyl C. Ambulario",
+  "Jeric Layoso",
+  "Jose Jr. N. Lonioza",
+  "Artemio Jayvee A.Vitales",
+  "John Vincent Divina",
+  "Sealiah F. Morado",
+  "Vincent Cardeno",
+  "Michael Rick De Vera",
+  "Jeeeno"
+];
+
+const KEY = "absence-tracker";
+let data = { names: [...DEFAULT_NAMES], absences: {} }; // absences: { "2026-12-22": ["Ana Cruz"] }
+try { data = JSON.parse(localStorage.getItem(KEY)) || data; } catch (e) {}
+
+const $ = id => document.getElementById(id);
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) { alert("Could not save in this browser."); } };
+// When the list in the code changes, use it instead of the saved names
+const source = JSON.stringify(DEFAULT_NAMES);
+if (data.source !== source) {
+  data.names = [...DEFAULT_NAMES];
+  data.source = source;
+  save();
+}
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+const now = new Date();
+const today = new Date(now - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+$("day").value = $("to").value = today;
+$("from").value = today.slice(0, 8) + "01";
+
+function table(heads, rows) {
+  if (!rows.length) return '<p class="text-sm text-slate-500 py-2">No absences in this date range.</p>';
+  const row = (cells, tag) => "<tr class='border-b'>" + cells.map(c => `<${tag} class="text-left py-2 pr-4 align-top">${esc(c)}</${tag}>`).join("") + "</tr>";
+  return `<table class="w-full text-sm">${row(heads, "th")}${rows.map(r => row(r, "td")).join("")}</table>`;
+}
+
+function getReport() {
+  const from = $("from").value, to = $("to").value;
+  const dates = Object.keys(data.absences)
+    .filter(d => (!from || d >= from) && (!to || d <= to) && data.absences[d].length)
+    .sort();
+  const totals = {};
+  dates.forEach(d => data.absences[d].forEach(n => (totals[n] = totals[n] || []).push(d)));
+  return { dates, totals };
+}
+
+function render() {
+  const absent = data.absences[$("day").value] || [];
+  $("count").textContent = `${data.names.length - absent.length} present, ${absent.length} absent`;
+  $("list").innerHTML = data.names.map((n, i) => {
+    const off = absent.includes(n);
+    return `<li class="flex items-center gap-2 py-2 ${off ? "bg-red-50" : ""}">
+      <span class="flex-1 px-2">${esc(n)}</span>
+      <button data-toggle="${i}" aria-pressed="${off}" class="w-28 rounded px-3 py-1 border ${off ? "bg-red-600 border-red-600 text-white" : "border-slate-300"}">${off ? "Absent" : "Mark absent"}</button>
+      <button data-remove="${i}" aria-label="Remove ${esc(n)}" class="px-2 text-slate-400 hover:text-red-600">✕</button>
+    </li>`;
+  }).join("");
+
+  const { dates, totals } = getReport();
+  $("range").textContent = `${$("from").value || "Start"} to ${$("to").value || "latest"}`;
+  $("byName").innerHTML = table(["Name", "Days absent", "Dates"],
+    Object.entries(totals).sort((a, b) => b[1].length - a[1].length).map(([n, d]) => [n, d.length, d.join(", ")]));
+  if ($("byDate")) $("byDate").innerHTML = table(["Date", "Count", "Names"],
+    dates.map(d => [d, data.absences[d].length, data.absences[d].join(", ")]));
+}
+
+$("list").addEventListener("click", e => {
+  const b = e.target.closest("button");
+  const day = $("day").value;
+  if (!b) return;
+  if (b.dataset.toggle !== undefined) {
+    if (!day) return alert("Pick a date first.");
+    const name = data.names[b.dataset.toggle];
+    const list = data.absences[day] || [];
+    data.absences[day] = list.includes(name) ? list.filter(n => n !== name) : [...list, name];
+  } else {
+    const i = b.dataset.remove;
+    if (!confirm(`Remove ${data.names[i]} from the list? Past absences stay in reports.`)) return;
+    data.names.splice(i, 1);
+  }
+  save(); render();
+});
+
+$("add").onclick = () => {
+  $("newNames").value.split("\n").map(n => n.trim()).filter(Boolean)
+    .forEach(n => { if (!data.names.includes(n)) data.names.push(n); });
+  $("newNames").value = "";
+  save(); render();
+};
+
+$("save").onclick = () => {
+  const { totals } = getReport();
+  const rows = Object.entries(totals).sort((a, b) => b[1].length - a[1].length);
+  const canvas = document.createElement("canvas");
+  const c = canvas.getContext("2d");
+  const font = "16px sans-serif";
+  const wrap = (text, width) => {
+    c.font = font;
+    const lines = [""];
+    text.split(" ").forEach(word => {
+      const i = lines.length - 1, next = lines[i] ? lines[i] + " " + word : word;
+      if (c.measureText(next).width > width && lines[i]) lines.push(word);
+      else lines[i] = next;
+    });
+    return lines;
+  };
+  const items = rows.map(([name, dates]) => {
+    const a = wrap(name, 290), b = wrap(dates.join(", "), 390);
+    return { a, b, count: dates.length, height: Math.max(a.length, b.length) * 22 + 16 };
+  });
+  const height = 150 + (items.reduce((sum, r) => sum + r.height, 0) || 40);
+  canvas.width = 1800;
+  canvas.height = height * 2;
+  c.scale(2, 2);
+  c.fillStyle = "#fff";
+  c.fillRect(0, 0, 900, height);
+  c.textBaseline = "top";
+  const text = (t, x, y, f = font) => { c.font = f; c.fillStyle = "#0f172a"; c.fillText(t, x, y); };
+  text("Absence report", 30, 25, "bold 26px sans-serif");
+  text($("range").textContent, 30, 65);
+  ["Name", "Days absent", "Dates"].forEach((h, i) => text(h, [30, 340, 470][i], 105, "bold 16px sans-serif"));
+  let y = 135;
+  items.forEach(r => {
+    c.fillStyle = "#cbd5e1";
+    c.fillRect(30, y - 4, 840, 1);
+    r.a.forEach((line, i) => text(line, 30, y + 6 + i * 22));
+    text(r.count, 340, y + 6);
+    r.b.forEach((line, i) => text(line, 470, y + 6 + i * 22));
+    y += r.height;
+  });
+  if (!items.length) text("No absences in this date range.", 30, y + 6);
+  canvas.toBlob(blob => {
+    if (!blob) return alert("Could not create the image. Try a shorter date range.");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `absence-report-${$("to").value || today}.png`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+};
+
+$("reset").onclick = () => {
+  if (!confirm("Clear all absence records for every date? Your names stay. This cannot be undone.")) return;
+  data.absences = {};
+  save(); render();
+};
+["day", "from", "to"].forEach(id => $(id).onchange = render);
+render();
+</script>
+</body>
+</html>
