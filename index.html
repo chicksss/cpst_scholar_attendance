@@ -27,12 +27,12 @@
   </section>
 
   <section class="bg-white border border-emerald-200 rounded-lg p-4">
-    <h2 class="text-xl font-bold">Absence report</h2>
+    <h2 class="text-xl font-bold">Attendance report</h2>
     <div class="no-print flex flex-wrap gap-3 my-3 items-end">
       <label class="text-sm">From<input id="from" type="date" class="block border rounded px-2 py-1"></label>
       <label class="text-sm">To<input id="to" type="date" class="block border rounded px-2 py-1"></label>
       <button id="save" class="bg-emerald-800 text-white rounded px-3 py-1">Save image</button>
-      <button id="reset" class="bg-red-600 text-white rounded px-3 py-1">Reset all absences</button>
+      <button id="reset" class="bg-red-600 text-white rounded px-3 py-1">Reset all records</button>
     </div>
     <p id="range" class="text-sm text-slate-600"></p>
     <h3 class="font-semibold mt-3">Total per person</h3>
@@ -77,6 +77,7 @@ if (data.source !== source) {
   data.source = source;
   save();
 }
+data.lates = data.lates || {};
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 const now = new Date();
@@ -85,53 +86,56 @@ $("day").value = $("to").value = today;
 $("from").value = today.slice(0, 8) + "01";
 
 function table(heads, rows) {
-  if (!rows.length) return '<p class="text-sm text-slate-500 py-2">No absences in this date range.</p>';
+  if (!rows.length) return '<p class="text-sm text-slate-500 py-2">No absences or lates in this date range.</p>';
   const row = (cells, tag) => "<tr class='border-b'>" + cells.map(c => `<${tag} class="text-left py-2 pr-4 align-top">${esc(c)}</${tag}>`).join("") + "</tr>";
   return `<table class="w-full text-sm">${row(heads, "th")}${rows.map(r => row(r, "td")).join("")}</table>`;
 }
 
 function getReport() {
   const from = $("from").value, to = $("to").value;
-  const dates = Object.keys(data.absences)
-    .filter(d => (!from || d >= from) && (!to || d <= to) && data.absences[d].length)
-    .sort();
-  const totals = {};
-  dates.forEach(d => data.absences[d].forEach(n => (totals[n] = totals[n] || []).push(d)));
-  return { dates, totals };
+  const people = {};
+  [["absent", data.absences], ["late", data.lates]].forEach(([type, records]) => {
+    Object.keys(records).filter(d => (!from || d >= from) && (!to || d <= to)).sort()
+      .forEach(d => records[d].forEach(n => (people[n] = people[n] || { absent: [], late: [] })[type].push(d)));
+  });
+  return Object.entries(people).sort((a, b) => b[1].absent.length - a[1].absent.length || b[1].late.length - a[1].late.length);
 }
 
 function render() {
   const absent = data.absences[$("day").value] || [];
-  $("count").textContent = `${data.names.length - absent.length} present, ${absent.length} absent`;
+  const late = data.lates[$("day").value] || [];
+  $("count").textContent = `${data.names.filter(n => !absent.includes(n) && !late.includes(n)).length} present, ${data.names.filter(n => late.includes(n)).length} late, ${data.names.filter(n => absent.includes(n)).length} absent`;
   $("list").innerHTML = data.names.map((n, i) => {
-    const off = absent.includes(n);
-    return `<li class="flex items-center gap-2 py-2 ${off ? "bg-red-50" : ""}">
+    const off = absent.includes(n), isLate = late.includes(n);
+    return `<li class="flex items-center gap-2 py-2 ${off ? "bg-red-50" : isLate ? "bg-amber-50" : ""}">
       <span class="flex-1 px-2">${esc(n)}</span>
+      <button data-late="${i}" aria-pressed="${isLate}" class="rounded px-3 py-1 border ${isLate ? "bg-amber-400 border-amber-400" : "border-slate-300"}">Late</button>
       <button data-toggle="${i}" aria-pressed="${off}" class="w-28 rounded px-3 py-1 border ${off ? "bg-red-600 border-red-600 text-white" : "border-slate-300"}">${off ? "Absent" : "Mark absent"}</button>
       <button data-remove="${i}" aria-label="Remove ${esc(n)}" class="px-2 text-slate-400 hover:text-red-600">✕</button>
     </li>`;
   }).join("");
 
-  const { dates, totals } = getReport();
   $("range").textContent = `${$("from").value || "Start"} to ${$("to").value || "latest"}`;
-  $("byName").innerHTML = table(["Name", ""],
-    Object.entries(totals).sort((a, b) => b[1].length - a[1].length).map(([n, d]) => [n, d.join(", ")]));
-  if ($("byDate")) $("byDate").innerHTML = table(["Date", "Count", "Names"],
-    dates.map(d => [d, data.absences[d].length, data.absences[d].join(", ")]));
+  $("byName").innerHTML = table(["Name", "Absent", "Late"],
+    getReport().map(([n, r]) => [n, r.absent.join(", "), r.late.join(", ")]));
 }
 
 $("list").addEventListener("click", e => {
   const b = e.target.closest("button");
   const day = $("day").value;
   if (!b) return;
-  if (b.dataset.toggle !== undefined) {
+  const isLate = b.dataset.late !== undefined;
+  if (isLate || b.dataset.toggle !== undefined) {
     if (!day) return alert("Pick a date first.");
-    const name = data.names[b.dataset.toggle];
-    const list = data.absences[day] || [];
-    data.absences[day] = list.includes(name) ? list.filter(n => n !== name) : [...list, name];
+    const name = data.names[isLate ? b.dataset.late : b.dataset.toggle];
+    const mine = isLate ? data.lates : data.absences;
+    const other = isLate ? data.absences : data.lates;
+    const list = mine[day] || [];
+    mine[day] = list.includes(name) ? list.filter(n => n !== name) : [...list, name];
+    other[day] = (other[day] || []).filter(n => n !== name);
   } else {
     const i = b.dataset.remove;
-    if (!confirm(`Remove ${data.names[i]} from the list? Past absences stay in reports.`)) return;
+    if (!confirm(`Remove ${data.names[i]} from the list? Past records stay in reports.`)) return;
     data.names.splice(i, 1);
   }
   save(); render();
@@ -145,8 +149,7 @@ $("add").onclick = () => {
 };
 
 $("save").onclick = () => {
-  const { totals } = getReport();
-  const rows = Object.entries(totals).sort((a, b) => b[1].length - a[1].length);
+  const rows = getReport();
   const canvas = document.createElement("canvas");
   const c = canvas.getContext("2d");
   const font = "16px sans-serif";
@@ -160,9 +163,9 @@ $("save").onclick = () => {
     });
     return lines;
   };
-  const items = rows.map(([name, dates]) => {
-    const a = wrap(name, 290), b = wrap(dates.join(", "), 520);
-    return { a, b, height: Math.max(a.length, b.length) * 22 + 16 };
+  const items = rows.map(([name, r]) => {
+    const cols = [wrap(name, 270), wrap(r.absent.join(", "), 270), wrap(r.late.join(", "), 260)];
+    return { cols, height: Math.max(...cols.map(x => x.length)) * 22 + 16 };
   });
   const height = 150 + (items.reduce((sum, r) => sum + r.height, 0) || 40);
   canvas.width = 1800;
@@ -172,31 +175,31 @@ $("save").onclick = () => {
   c.fillRect(0, 0, 900, height);
   c.textBaseline = "top";
   const text = (t, x, y, f = font) => { c.font = f; c.fillStyle = "#0f172a"; c.fillText(t, x, y); };
-  text("MGA ABSENT NGAYONG ARAW", 30, 25, "bold 26px sans-serif");
-  // text($("range").textContent, 30, 65);
-  // text("Name", 30, 105, "bold 16px sans-serif");
+  text("Attendance report", 30, 25, "bold 26px sans-serif");
+  text($("range").textContent, 30, 65);
+  ["Name", "Absent", "Late"].forEach((h, i) => text(h, [30, 320, 610][i], 105, "bold 16px sans-serif"));
   let y = 135;
   items.forEach(r => {
     c.fillStyle = "#cbd5e1";
     c.fillRect(30, y - 4, 840, 1);
-    r.a.forEach((line, i) => text(line, 30, y + 6 + i * 22));
-    r.b.forEach((line, i) => text(line, 340, y + 6 + i * 22));
+    r.cols.forEach((lines, col) => lines.forEach((line, i) => text(line, [30, 320, 610][col], y + 6 + i * 22)));
     y += r.height;
   });
-  if (!items.length) text("No absences in this date range.", 30, y + 6);
+  if (!items.length) text("No absences or lates in this date range.", 30, y + 6);
   canvas.toBlob(blob => {
     if (!blob) return alert("Could not create the image. Try a shorter date range.");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `absence-report-${$("to").value || today}.png`;
+    a.download = `attendance-report-${$("to").value || today}.png`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   });
 };
 
 $("reset").onclick = () => {
-  if (!confirm("Clear all absence records for every date? Your names stay. This cannot be undone.")) return;
+  if (!confirm("Clear all absent and late records for every date? Your names stay. This cannot be undone.")) return;
   data.absences = {};
+  data.lates = {};
   save(); render();
 };
 ["day", "from", "to"].forEach(id => $(id).onchange = render);
