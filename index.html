@@ -28,13 +28,12 @@
 
   <section class="bg-white border border-emerald-200 rounded-lg p-4">
     <h2 class="text-xl font-bold">Attendance report</h2>
+    <p id="fullDate" class="text-2xl font-bold text-emerald-900 mt-1"></p>
+    
     <div class="no-print flex flex-wrap gap-3 my-3 items-end">
-      <label class="text-sm">From<input id="from" type="date" class="block border rounded px-2 py-1"></label>
-      <label class="text-sm">To<input id="to" type="date" class="block border rounded px-2 py-1"></label>
       <button id="save" class="bg-emerald-800 text-white rounded px-3 py-1">Save image</button>
       <button id="reset" class="bg-red-600 text-white rounded px-3 py-1">Reset all records</button>
     </div>
-    <p id="range" class="text-sm text-slate-600"></p>
     <h3 class="font-semibold mt-3">Total per person</h3>
     <div id="byName" class="overflow-x-auto"></div>
     <!-- <h3 class="font-semibold mt-4">Absences per date</h3>
@@ -45,23 +44,25 @@
 <script>
 // ===== DATA: replace with your own names =====
 const DEFAULT_NAMES = [
+  "Aaron Alcala",
+  "Angelo P Desalit",
+  "Artemio Jayvee A.Vitales",
+  "Ashlee Adnyl C. Ambulario",
   "Dankris A Bandong",
   "France miguel joves",
-  "Mico C Saplan",
-  "Kenith Hope Ferrer",
+  "Gino Remilioza",
   "Ismael Santos",
-  "Angelo P Desalit",
-  "Lea Untalan",
-  "Richel B. Castillo",
-  "Ashlee Adnyl C. Ambulario",
+  "Jehu Abner",
   "Jeric Layoso",
-  "Jose Jr. N. Lonioza",
-  "Artemio Jayvee A.Vitales",
   "John Vincent Divina",
-  "Sealiah F. Morado",
-  "Vincent Cardeno",
+  "Jose Jr. N. Lonioza",
+  "Kenith Hope Ferrer",
+  "Lea Untalan",
   "Michael Rick De Vera",
-  "Jeeeno"
+  "Mico C Saplan",
+  "Richel B. Castillo",
+  "Sealiah F. Morado",
+  "Vincent Cardeno"
 ];
 
 const KEY = "absence-tracker";
@@ -82,20 +83,23 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;",
 
 const now = new Date();
 const today = new Date(now - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-$("day").value = $("to").value = today;
-$("from").value = today.slice(0, 8) + "01";
+$("day").value = today;
 
 function table(heads, rows) {
-  if (!rows.length) return '<p class="text-sm text-slate-500 py-2">No absences or lates in this date range.</p>';
+  if (!rows.length) return '<p class="text-sm text-slate-500 py-2">No absences or lates yet.</p>';
   const row = (cells, tag) => "<tr class='border-b'>" + cells.map(c => `<${tag} class="text-left py-2 pr-4 align-top">${esc(c)}</${tag}>`).join("") + "</tr>";
   return `<table class="w-full text-sm">${row(heads, "th")}${rows.map(r => row(r, "td")).join("")}</table>`;
 }
 
+// "2026-12-28" -> "Monday, December 28, 2026" or "Dec 28, 2026"
+const fmt = (d, long) => d ? new Date(d + "T00:00").toLocaleDateString("en-US",
+  { weekday: long ? "long" : undefined, month: long ? "long" : "short", day: "numeric", year: "numeric" }) : "";
+const list = dates => dates.map(d => fmt(d)).join("; ");
+
 function getReport() {
-  const from = $("from").value, to = $("to").value;
   const people = {};
   [["absent", data.absences], ["late", data.lates]].forEach(([type, records]) => {
-    Object.keys(records).filter(d => (!from || d >= from) && (!to || d <= to)).sort()
+    Object.keys(records).sort()
       .forEach(d => records[d].forEach(n => (people[n] = people[n] || { absent: [], late: [] })[type].push(d)));
   });
   return Object.entries(people).sort((a, b) => b[1].absent.length - a[1].absent.length || b[1].late.length - a[1].late.length);
@@ -115,9 +119,10 @@ function render() {
     </li>`;
   }).join("");
 
-  $("range").textContent = `${$("from").value || "Start"} to ${$("to").value || "latest"}`;
   $("byName").innerHTML = table(["Name", "Absent", "Late"],
-    getReport().map(([n, r]) => [n, r.absent.join(", "), r.late.join(", ")]));
+    getReport().map(([n, r]) => [n, list(r.absent), list(r.late)]));
+  $("fullDate").textContent = fmt($("day").value, true);
+  
 }
 
 $("list").addEventListener("click", e => {
@@ -164,7 +169,7 @@ $("save").onclick = () => {
     return lines;
   };
   const items = rows.map(([name, r]) => {
-    const cols = [wrap(name, 270), wrap(r.absent.join(", "), 270), wrap(r.late.join(", "), 260)];
+    const cols = [wrap(name, 270), wrap(list(r.absent), 270), wrap(list(r.late), 260)];
     return { cols, height: Math.max(...cols.map(x => x.length)) * 22 + 16 };
   });
   const height = 150 + (items.reduce((sum, r) => sum + r.height, 0) || 40);
@@ -176,7 +181,7 @@ $("save").onclick = () => {
   c.textBaseline = "top";
   const text = (t, x, y, f = font) => { c.font = f; c.fillStyle = "#0f172a"; c.fillText(t, x, y); };
   text("Attendance report", 30, 25, "bold 26px sans-serif");
-  text($("range").textContent, 30, 65);
+  text($("fullDate").textContent, 30, 62, "bold 22px sans-serif");
   ["Name", "Absent", "Late"].forEach((h, i) => text(h, [30, 320, 610][i], 105, "bold 16px sans-serif"));
   let y = 135;
   items.forEach(r => {
@@ -185,12 +190,12 @@ $("save").onclick = () => {
     r.cols.forEach((lines, col) => lines.forEach((line, i) => text(line, [30, 320, 610][col], y + 6 + i * 22)));
     y += r.height;
   });
-  if (!items.length) text("No absences or lates in this date range.", 30, y + 6);
+  if (!items.length) text("No absences or lates yet.", 30, y + 6);
   canvas.toBlob(blob => {
-    if (!blob) return alert("Could not create the image. Try a shorter date range.");
+    if (!blob) return alert("Could not create the image. Try resetting old records.");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `attendance-report-${$("to").value || today}.png`;
+    a.download = `attendance-report-${today}.png`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   });
@@ -202,7 +207,7 @@ $("reset").onclick = () => {
   data.lates = {};
   save(); render();
 };
-["day", "from", "to"].forEach(id => $(id).onchange = render);
+$("day").onchange = render;
 render();
 </script>
 </body>
